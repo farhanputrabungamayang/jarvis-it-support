@@ -82,4 +82,4 @@ Jika ingin menjalankan aplikasi ini di laptop sendiri:
 
 ---
 
-**Dibuat dengan ❤️ dan Kopi oleh [Nama Masbro]**
+**Dibuat dengan ❤️ dan Kopi oleh Farhan**
