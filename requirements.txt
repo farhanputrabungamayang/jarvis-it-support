@@ -4,3 +4,4 @@ duckduckgo-search
 wikipedia
 pypdf
 Pillow
+gTTS

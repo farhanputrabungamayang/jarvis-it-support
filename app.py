@@ -4,165 +4,190 @@ from duckduckgo_search import DDGS
 import wikipedia
 from PIL import Image
 from pypdf import PdfReader
+from gtts import gTTS 
+import io 
 
 # 1. KONFIGURASI HALAMAN
 st.set_page_config(
-    page_title="Jarvis IT Support Pro",
+    page_title="Jarvis Pro (Voice + Memory)",
     page_icon="🤖",
     layout="wide"
 )
 
-st.title("🤖 Jarvis: IT Support & Researcher")
+st.title("🤖 Jarvis Pro: Asisten IT Cerdas")
 st.markdown("""
-**Asisten Pribadi Masbro:**
-* 📸 **Vision:** Analisa screenshot error / foto hardware.
-* 📄 **Dokumen:** Tanya jawab dari manual book / SOP (PDF).
-* 🌐 **Internet:** Riset otomatis jika data lokal tidak ada.
+**Fitur Lengkap:**
+* 🧠 **Ingatan:** Saya ingat obrolan sebelumnya.
+* 🗣️ **Voice:** Saya bisa ngomong (Text-to-Speech).
+* 📸 **Vision:** Analisa foto error/hardware.
+* 📄 **Dokumen:** Baca PDF Manual/SOP.
+* 🌐 **Internet:** Browsing otomatis.
 """)
 
-# 2. LOGIKA API KEY OTOMATIS (AUTO-LOGIN)
-# Cek apakah ada kunci di "Brankas" Streamlit (Secrets)
+# 2. LOGIKA API KEY OTOMATIS
 api_key = None
-
 if "GOOGLE_API_KEY" in st.secrets:
     api_key = st.secrets["GOOGLE_API_KEY"]
     with st.sidebar:
-        st.header("🔐 Status Keamanan")
-        st.success("✅ API Key Terdeteksi Otomatis!")
+        st.header("🔐 Status")
+        st.success("✅ Auto-Login Sukses!")
 else:
-    # Jika tidak ada di secrets, minta input manual
     with st.sidebar:
-        st.header("🔑 Login Manual")
-        api_key = st.text_input("Masukkan Google API Key:", type="password")
-        st.caption("Tips: Masukkan key di 'Secrets' biar gak perlu ketik terus.")
+        st.header("🔑 Login")
+        api_key = st.text_input("API Key:", type="password")
 
-# Jika API Key belum ada, stop program
 if not api_key:
-    st.warning("⚠️ Silakan masukkan API Key di sidebar kiri untuk mengaktifkan Jarvis.")
+    st.warning("⚠️ Masukkan API Key dulu.")
     st.stop()
 
 # 3. KONFIGURASI AI
 try:
     genai.configure(api_key=api_key)
-    # Kita pakai model Flash Latest yang stabil & kuota aman
     model = genai.GenerativeModel('gemini-flash-latest')
 except Exception as e:
-    st.error(f"Error Konfigurasi API: {e}")
+    st.error(f"Error Config: {e}")
     st.stop()
 
-# 4. SIDEBAR - UPLOAD FILE
-with st.sidebar:
-    st.divider()
-    st.header("📂 Upload Data")
-    
-    # A. Upload Gambar
-    img_file = st.file_uploader("📸 Foto Error / Hardware:", type=["jpg", "png", "jpeg"])
-    if img_file:
-        st.image(img_file, caption="Preview Gambar", use_container_width=True)
-    
-    # B. Upload PDF
-    pdf_file = st.file_uploader("📄 Manual Book / SOP (PDF):", type=["pdf"])
-    pdf_text = ""
-    
-    if pdf_file:
-        with st.spinner("Sedang membaca PDF..."):
-            try:
-                reader = PdfReader(pdf_file)
-                # Ambil teks dari semua halaman
-                for page in reader.pages:
-                    pdf_text += page.extract_text()
-                st.success(f"✅ PDF Terbaca! ({len(reader.pages)} Halaman)")
-            except Exception as e:
-                st.error(f"Gagal baca PDF: {e}")
+# 4. FUNGSI SUARA (TEXT TO SPEECH)
+def teks_ke_suara(teks):
+    """Mengubah teks jadi audio player"""
+    try:
+        # Bersihkan teks dari simbol aneh biar bacanya lancar
+        teks_bersih = teks.replace("*", "").replace("#", "").replace("- ", "")
+        
+        # Convert pakai gTTS (Bahasa Indonesia)
+        tts = gTTS(text=teks_bersih, lang='id')
+        
+        # Simpan ke memori
+        audio_stream = io.BytesIO()
+        tts.write_to_fp(audio_stream)
+        
+        return audio_stream
+    except Exception as e:
+        st.warning(f"Gagal memproses suara: {e}")
+        return None
 
-# 5. FUNGSI PENCARI INTERNET (FALLBACK)
+# 5. FUNGSI PENCARI
 def cari_internet(query):
-    """Cari Google + Wiki kalau gak ada data lokal"""
     info = ""
     try:
-        # Cari DuckDuckGo
         res = DDGS().text(query, max_results=3)
         if res:
-            info += "\n**DARI GOOGLE:**\n"
+            info += "\n**GOOGLE:**\n"
             for r in res:
                 info += f"- {r['title']}: {r['body']}\n"
         
-        # Cari Wikipedia
         wikipedia.set_lang("id")
         try:
             wiki_res = wikipedia.search(query)
             if wiki_res:
                 page = wikipedia.page(wiki_res[0], auto_suggest=True)
-                info += f"\n**DARI WIKIPEDIA:**\n{page.summary[0:800]}..."
+                info += f"\n**WIKI:**\n{page.summary[0:800]}..."
         except:
-            pass # Kalau wiki error, lanjut aja
-            
+            pass
     except Exception as e:
         return f"Error Internet: {e}"
-    
-    return info if info else "Tidak ditemukan data di internet."
+    return info if info else "Tidak ditemukan data."
 
-# 6. UI CHAT UTAMA
+# 6. SIDEBAR UPLOAD
+with st.sidebar:
+    st.divider()
+    st.header("📂 Upload File")
+    
+    # Upload Gambar
+    img_file = st.file_uploader("📸 Foto Error:", type=["jpg", "png", "jpeg"])
+    if img_file:
+        st.image(img_file, width=200)
+    
+    # Upload PDF
+    pdf_file = st.file_uploader("📄 PDF Manual:", type=["pdf"])
+    pdf_text = ""
+    if pdf_file:
+        try:
+            reader = PdfReader(pdf_file)
+            for page in reader.pages:
+                pdf_text += page.extract_text()
+            st.success(f"✅ PDF Terbaca: {len(reader.pages)} Hal")
+        except:
+            st.error("Gagal baca PDF")
+
+    # Toggle Suara
+    st.divider()
+    pakai_suara = st.checkbox("🔊 Aktifkan Suara Jarvis", value=True)
+
+# 7. CHAT UTAMA & LOGIKA MEMORI
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# Tampilkan history chat
+# Tampilkan history chat di layar
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-# Input Pertanyaan User
-user_query = st.chat_input("Tanya Jarvis tentang error, dokumen, atau internet...")
+user_query = st.chat_input("Ngobrol sama Jarvis...")
 
 if user_query:
-    # Simpan chat user
+    # 1. Tampilkan pertanyaan user
     st.session_state.messages.append({"role": "user", "content": user_query})
     with st.chat_message("user"):
         st.markdown(user_query)
 
-    # PROSES JAWABAN
+    # 2. Proses Jawaban Jarvis
     with st.chat_message("assistant"):
-        with st.spinner("🤖 Jarvis sedang menganalisa..."):
+        with st.spinner("Mikir..."):
             try:
                 prompt_parts = []
                 
-                # BAGIAN A: PERAN (SYSTEM PROMPT)
-                intro_prompt = """
-                Kamu adalah IT Support Specialist yang cerdas dan solutif.
-                Tugasmu membantu user menyelesaikan masalah teknis komputer, jaringan, atau hardware.
-                Gunakan bahasa Indonesia yang profesional namun mudah dimengerti.
+                # A. INSTRUKSI UTAMA
+                intro = """
+                Kamu adalah Jarvis, asisten IT Support yang cerdas dan ramah.
+                Tugasmu:
+                1. Jawab pertanyaan user dengan solusi teknis yang tepat.
+                2. PENTING: Ingat konteks percakapan sebelumnya (History).
+                3. Jawab singkat, padat, dan jelas.
                 """
-                prompt_parts.append(intro_prompt)
+                prompt_parts.append(intro)
                 
-                # BAGIAN B: KONTEKS PDF (Prioritas 1)
+                # B. DATA PENDUKUNG (PDF / INTERNET)
                 if pdf_text:
-                    st.info("💡 Menjawab berdasarkan PDF Dokumen.")
-                    prompt_parts.append(f"INSTRUKSI: Jawab pertanyaan user HANYA berdasarkan dokumen ini:\n\n{pdf_text}")
-                
-                # BAGIAN C: KONTEKS INTERNET (Prioritas 2 - Jika PDF kosong & Gambar kosong)
+                    prompt_parts.append(f"GUNAKAN SUMBER PDF INI:\n{pdf_text}")
                 elif not pdf_text and not img_file:
-                    st.info("🌐 Mencari informasi di Internet...")
-                    web_data = cari_internet(user_query)
-                    prompt_parts.append(f"DATA RSET INTERNET:\n{web_data}\n\nINSTRUKSI: Gunakan data ini untuk menjawab.")
+                    # Cuma cari internet kalau PDF kosong & Gambar kosong
+                    data_net = cari_internet(user_query)
+                    prompt_parts.append(f"SUMBER INTERNET:\n{data_net}")
                 
-                # BAGIAN D: PERTANYAAN USER
-                prompt_parts.append(f"\nPERTANYAAN USER: {user_query}")
+                # C. SISIPKAN MEMORI (HISTORY CHAT) -- BAGIAN PENTING --
+                # Kita ambil 4 percakapan terakhir biar dia 'ingat'
+                riwayat_chat = ""
+                for msg in st.session_state.messages[-4:]: 
+                    role = "User" if msg["role"] == "user" else "Jarvis"
+                    riwayat_chat += f"{role}: {msg['content']}\n"
                 
-                # BAGIAN E: GAMBAR (Jika ada)
+                prompt_parts.append(f"RIWAYAT PERCAKAPAN TERAKHIR:\n{riwayat_chat}")
+                
+                # D. PERTANYAAN BARU
+                prompt_parts.append(f"PERTANYAAN BARU USER: {user_query}")
+                
+                # E. GAMBAR (Jika ada)
                 if img_file:
-                    st.info("📸 Menganalisa Gambar Visual...")
-                    img_data = Image.open(img_file)
-                    # Masukkan gambar ke list prompt
-                    prompt_parts.append(img_data)
-                    prompt_parts.append("Instruksi Visual: Analisa gambar di atas. Jelaskan error apa atau perangkat apa ini, lalu berikan solusinya.")
+                    img = Image.open(img_file)
+                    prompt_parts.append(img)
+                    prompt_parts.append("Analisa gambar ini dan berikan solusi.")
                 
-                # EKSEKUSI GEMINI
+                # F. EKSEKUSI GEMINI
                 response = model.generate_content(prompt_parts)
                 jawaban = response.text
                 
-                # Tampilkan
+                # Tampilkan Teks
                 st.markdown(jawaban)
                 st.session_state.messages.append({"role": "assistant", "content": jawaban})
                 
+                # G. MAINKAN SUARA (JIKA DIAKTIFKAN)
+                if pakai_suara:
+                    with st.spinner("🎙️ Membuat suara..."):
+                        audio_data = teks_ke_suara(jawaban)
+                        if audio_data:
+                            st.audio(audio_data, format="audio/mp3", start_time=0)
+
             except Exception as e:
-                st.error(f"Waduh Error Masbro: {e}")
+                st.error(f"Waduh Error: {e}")
